@@ -12,7 +12,10 @@
       "Bash(/private/tmp/claude-501/-Users-aimeeu-Dev-github-aimeeu-movie-catalog/9d4126d3-8f90-4229-aa38-8e69e5cd5d48/scratchpad/venv-test/bin/python application.py --setup)",
       "Bash(command -v pipenv)",
       "Bash(/private/tmp/claude-501/-Users-aimeeu-Dev-github-aimeeu-movie-catalog/9d4126d3-8f90-4229-aa38-8e69e5cd5d48/scratchpad/venv-test/bin/pip install *)",
-      "Bash(find /private/tmp/claude-501/-Users-aimeeu-Dev-github-aimeeu-movie-catalog/9d4126d3-8f90-4229-aa38-8e69e5cd5d48/scratchpad/test-run -maxdepth 2 -name *.db -o -maxdepth 2 -type d -name instance)"
+      "Bash(find /private/tmp/claude-501/-Users-aimeeu-Dev-github-aimeeu-movie-catalog/9d4126d3-8f90-4229-aa38-8e69e5cd5d48/scratchpad/test-run -maxdepth 2 -name *.db -o -maxdepth 2 -type d -name instance)",
+      "Bash(git rm *)",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)"
     ]
   }
 }
