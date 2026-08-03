@@ -13,7 +13,6 @@ env/
 instance/
 
 # Secrets
-client_secret.json
 .env
 .env.*
 
@@ -25,4 +24,4 @@ client_secret.json
 .vscode/
 
 # Claude
-.clause/settings.json
+.claude/settings.local.json
