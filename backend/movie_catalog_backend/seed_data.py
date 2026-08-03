@@ -1,4 +1,5 @@
 import os
+import secrets
 
 from .auth import hash_password
 from .extensions import db
@@ -6,16 +7,23 @@ from .models import Category, Movie, User
 
 
 def load_data():
-    admin = _create_admin_user()
+    admin, generated_password = _create_admin_user()
     categories = _create_categories(admin)
     _create_movies(admin, categories)
     db.session.commit()
+    return generated_password
 
 
 def _create_admin_user():
-    password = os.environ.get("SEED_ADMIN_PASSWORD", "admin123")
+    password = os.environ.get("SEED_ADMIN_PASSWORD")
+    generated_password = None
+    if not password:
+        password = secrets.token_urlsafe(12)
+        generated_password = password
+
     admin = User(username="admin", password_hash=hash_password(password))
     db.session.add(admin)
+    return admin, generated_password
     return admin
 
 

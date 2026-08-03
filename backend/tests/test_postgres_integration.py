@@ -37,6 +37,11 @@ def test_seed_and_crud_round_trip(pg_app):
     result = runner.invoke(args=["seed-db"])
     assert result.exit_code == 0
 
+    generated_line = next(
+        line for line in result.output.splitlines() if "Generated admin password" in line
+    )
+    admin_password = generated_line.split(": ", 1)[1]
+
     client = pg_app.test_client()
 
     resp = client.get("/api/categories")
@@ -47,7 +52,7 @@ def test_seed_and_crud_round_trip(pg_app):
     assert len(movies) == 8
 
     login = client.post(
-        "/api/auth/login", json={"username": "admin", "password": "admin123"}
+        "/api/auth/login", json={"username": "admin", "password": admin_password}
     )
     assert login.status_code == 200
     token = login.get_json()["token"]

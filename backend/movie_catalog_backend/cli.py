@@ -12,8 +12,11 @@ def seed_db(drop):
     if drop:
         db.drop_all()
     db.create_all()
-    load_data()
+    generated_password = load_data()
     click.echo("Database seeded")
+    if generated_password:
+        click.echo(f"Generated admin password: {generated_password}")
+        click.echo("Save this now - it will not be shown again.")
 
 
 def register_cli(app):
