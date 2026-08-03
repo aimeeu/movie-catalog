@@ -23,8 +23,8 @@ import sys
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy.orm.exc import NoResultFound
 from flask_dance.contrib.github import make_github_blueprint, github
-from flask_dance.consumer.backend.sqla import OAuthConsumerMixin, \
-    SQLAlchemyBackend
+from flask_dance.consumer.storage.sqla import OAuthConsumerMixin, \
+    SQLAlchemyStorage
 from flask_dance.consumer import oauth_authorized, oauth_error
 from flask_login import (
     LoginManager, UserMixin, current_user,
@@ -79,7 +79,7 @@ class User(UserMixin, db.Model):
 class OAuth(OAuthConsumerMixin, db.Model):
     """
     Creates a database table for OAuth, required by flask-dance.
-    Extends flask_dance.consumer.backend.sqla.OAuthConsumerMixin and
+    Extends flask_dance.consumer.storage.sqla.OAuthConsumerMixin and
     flask_sqlalchemy.SQLAlchemy.Model
     """
     user_id = db.Column(db.Integer, db.ForeignKey(User.id))
@@ -169,8 +169,8 @@ def load_user(user_id):
     return User.query.get(int(user_id))
 
 
-# set up SQLAlchemy backend
-blueprint.backend = SQLAlchemyBackend(OAuth, db.session, user=current_user)
+# set up SQLAlchemy storage
+blueprint.storage = SQLAlchemyStorage(OAuth, db.session, user=current_user)
 
 
 # create/login local user on successful OAuth login
