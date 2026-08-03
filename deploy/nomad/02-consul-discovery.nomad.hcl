@@ -7,6 +7,11 @@
 # Run:
 #   nomad job run deploy/nomad/02-consul-discovery.nomad.hcl
 
+variable "deployment_platform" {
+  description = "Set to \"aws\" so frontend's service entry registers the EC2 public hostname (externally reachable) instead of the private IP. Defaults to \"generic\", correct for Multipass/bare metal (attr.unique.network.ip-address is already directly reachable) and for AWS internal-only access — but not externally reachable on AWS unless set to \"aws\"."
+  default     = "generic"
+}
+
 job "movie-catalog-consul-sd" {
 
   group "database" {
@@ -27,6 +32,7 @@ job "movie-catalog-consul-sd" {
       name     = "movie-catalog-database"
       provider = "consul"
       port     = "db"
+      address  = attr.unique.network.ip-address
 
       check {
         type     = "tcp"
@@ -74,6 +80,7 @@ job "movie-catalog-consul-sd" {
       name     = "movie-catalog-backend"
       provider = "consul"
       port     = "http"
+      address  = attr.unique.network.ip-address
 
       check {
         type     = "http"
@@ -122,6 +129,7 @@ job "movie-catalog-consul-sd" {
       name     = "movie-catalog-frontend"
       provider = "consul"
       port     = "http"
+      address  = var.deployment_platform == "aws" ? attr.unique.platform.aws.public-hostname : attr.unique.network.ip-address
 
       check {
         type     = "http"

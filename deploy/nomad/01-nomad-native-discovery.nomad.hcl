@@ -6,6 +6,11 @@
 # Run:
 #   nomad job run deploy/nomad/01-nomad-native-discovery.nomad.hcl
 
+variable "deployment_platform" {
+  description = "Set to \"aws\" so frontend's service entry registers the EC2 public hostname (externally reachable) instead of the private IP. Defaults to \"generic\", correct for Multipass/bare metal (attr.unique.network.ip-address is already directly reachable) and for AWS internal-only access — but not externally reachable on AWS unless set to \"aws\"."
+  default     = "generic"
+}
+
 job "movie-catalog-nomad-sd" {
 
   group "database" {
@@ -21,6 +26,7 @@ job "movie-catalog-nomad-sd" {
       name     = "movie-catalog-database"
       provider = "nomad"
       port     = "db"
+      address  = attr.unique.network.ip-address
 
       check {
         type     = "tcp"
@@ -63,6 +69,7 @@ job "movie-catalog-nomad-sd" {
       name     = "movie-catalog-backend"
       provider = "nomad"
       port     = "http"
+      address  = attr.unique.network.ip-address
 
       check {
         type     = "http"
@@ -116,6 +123,7 @@ EOH
       name     = "movie-catalog-frontend"
       provider = "nomad"
       port     = "http"
+      address  = var.deployment_platform == "aws" ? attr.unique.platform.aws.public-hostname : attr.unique.network.ip-address
 
       check {
         type     = "http"
