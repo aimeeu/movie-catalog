@@ -1,44 +1,32 @@
 {% extends "layout.html" %}
 {% block content %}
-<div id="page_title">
-    <div class="container">
-        <div class="row">
-            <div class="col-md-12">
-                <h2>Log In</h2>
+
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-5">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h4 mb-4">Log In</h2>
+
+                <form id="form_login" action="{{ url_for('auth.login') }}" method="post">
+                    <div class="mb-3">
+                        <label class="form-label" for="txt_fld_username">Username</label>
+                        <input class="form-control" type="text" id="txt_fld_username"
+                               name="username" required autofocus>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="txt_fld_password">Password</label>
+                        <input class="form-control" type="password" id="txt_fld_password"
+                               name="password" required>
+                    </div>
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary" id="submit">Log In</button>
+                        <a class="btn btn-outline-secondary" href="{{ url_for('catalog.index') }}">Cancel</a>
+                    </div>
+                </form>
             </div>
         </div>
     </div>
-</div>
-<div class="container">
-    <form id="form_login" action="{{ url_for('auth.login') }}" method="post">
-        <div class="form-group">
-            <div class="form-row">
-                <div class="col-md-6 col-xl-2">
-                    <label class="col-form-label" for="txt_fld_username">Username:</label>
-                </div>
-                <div class="col-md-6 col-xl-10">
-                    <input class="form-control" type="text" id="txt_fld_username"
-                           name="username" required="true">
-                </div>
-            </div>
-            <div class="form-row">
-                <div class="col-md-6 col-xl-2">
-                    <label class="col-form-label" for="txt_fld_password">Password:</label>
-                </div>
-                <div class="col-md-6 col-xl-10">
-                    <input class="form-control" type="password" id="txt_fld_password"
-                           name="password" required="true">
-                </div>
-            </div>
-            <div class="form-row">
-                <div class="col-md-6 col-xl-2"></div>
-                <div class="col-md-6 col-xl-10">
-                    <button type="submit" class="btn btn-default" id="submit">Log In</button>
-                    |
-                    <a href="{{ url_for('catalog.index') }}">Cancel</a>
-                </div>
-            </div>
-        </div>
-    </form>
 </div>
 {% endblock %}

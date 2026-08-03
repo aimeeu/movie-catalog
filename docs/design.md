@@ -29,7 +29,7 @@ HashiCorp Nomad/Consul networking patterns.
 | Frontend web framework | Flask, Jinja2 templates, `requests` |
 | Database | PostgreSQL 16 |
 | Auth | Backend-issued bearer tokens (`itsdangerous`), `werkzeug` password hashing |
-| Frontend | Bootstrap 4.1 + Jinja2 templates |
+| Frontend | Bootstrap 5.3 + Jinja2 templates |
 | Dependency manager | pipenv (one `Pipfile` per service) |
 | Containers | Docker (one image per service) |
 | Orchestration (demo) | HashiCorp Nomad + Consul |
@@ -300,7 +300,7 @@ images with different HashiCorp networking patterns:
 | (c) | `03-consul-connect-upstreams.nomad.hcl` | Consul Connect service mesh, explicit `upstreams` |
 | (d) | `04-consul-connect-transparent-proxy.nomad.hcl` | Consul Connect service mesh, `transparent_proxy` |
 
-See [`deploy/nomad/README.md`](../deploy/nomad/README.md) for prerequisites and
+Refer to [`deploy/nomad/README.md`](../deploy/nomad/README.md) for prerequisites and
 per-variant run/verify steps, including the constraint that (c) and (d) can't run
 simultaneously (they register Connect-enabled services under the same Consul
 service names).

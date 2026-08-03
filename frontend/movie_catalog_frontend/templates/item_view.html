@@ -1,66 +1,37 @@
 {% extends "layout.html" %}
 {% block content %}
-<div id="page_title">
-    <div class="container">
-        <div class="row">
-            <div class="col-md-12">
-                <h2>View Movie</h2>
-            </div>
-        </div>
+
+<div class="row">
+    <div class="col-md-4 col-lg-3 mb-4">
+        <img src="{{ movie.poster_img_url }}" class="img-fluid rounded shadow-sm"
+             alt="{{ movie.title }} poster">
     </div>
-</div>
-<div id="view_item">
-    <div class="container">
-        <div class="row">
-            <div class="col-md-6 col-lg-3">
-                <img id="img_movie_poster" src="{{ movie.poster_img_url }}"
-                     width="220" height="342"><br/><br/>
-                Poster Image URL: <a href="{{ movie.poster_img_url }}"
-                                     target="_blank">{{ movie.poster_img_url
-                }}</a>
-            </div>
-            <div class="col-md-6 col-lg-9">
-                <div class="table-responsive">
-                    <table class="table">
-                        <thead>
-                        <tr>
-                            <th>{{ movie.title }}</th>
-                        </tr>
-                        </thead>
-                        <tbody>
-                        <tr>
-                            <td>Category: {{ movie.category.name }}</td>
-                        </tr>
-                        <tr>
-                            <td><a href="{{ movie.trailer_url}}"
-                                   id="link_trailer"
-                                   target="_blank">Trailer</a></td>
-                        </tr>
-                        <tr>
-                            <td>{{ movie.description }}</td>
-                        </tr>
-                        <tr>
-                            <td>Record Created By: {{ movie.created_by_username }}
-                            </td>
-                        </tr>
+    <div class="col-md-8 col-lg-9">
+        <h2>{{ movie.title }}</h2>
 
-                        <tr>
-                            <td>
-                                {% if session.get('auth_token') %}
-                                <a href="{{ url_for('catalog.edit_movie', movie_id=movie.movie_idnt) }}">Edit</a>
-                                | <a
-                                    href="{{ url_for('catalog.delete_movie', movie_id=movie.movie_idnt) }}">Delete</a>
-                                {% endif %}
-                                &nbsp;&nbsp;&nbsp; <a
-                                    href="{{ url_for('catalog.view_movie_json', movie_id=movie.movie_idnt) }}"
-                                    target="_blank">JSON</a>
-                            </td>
-                        </tr>
+        <ul class="list-group list-group-flush mb-3">
+            <li class="list-group-item px-0">
+                <strong>Category:</strong> {{ movie.category.name }}
+            </li>
+            <li class="list-group-item px-0">
+                <strong>Description:</strong> {{ movie.description }}
+            </li>
+            <li class="list-group-item px-0">
+                <strong>Record Created By:</strong> {{ movie.created_by_username }}
+            </li>
+        </ul>
 
-                        </tbody>
-                    </table>
-                </div>
-            </div>
+        <div class="d-flex gap-2">
+            <a class="btn btn-primary" href="{{ movie.trailer_url }}" target="_blank">Trailer</a>
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('catalog.view_movie_json', movie_id=movie.movie_idnt) }}"
+               target="_blank">JSON</a>
+            {% if session.get('auth_token') %}
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('catalog.edit_movie', movie_id=movie.movie_idnt) }}">Edit</a>
+            <a class="btn btn-outline-danger"
+               href="{{ url_for('catalog.delete_movie', movie_id=movie.movie_idnt) }}">Delete</a>
+            {% endif %}
         </div>
     </div>
 </div>
