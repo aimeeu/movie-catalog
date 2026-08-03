@@ -15,7 +15,13 @@
       "Bash(find /private/tmp/claude-501/-Users-aimeeu-Dev-github-aimeeu-movie-catalog/9d4126d3-8f90-4229-aa38-8e69e5cd5d48/scratchpad/test-run -maxdepth 2 -name *.db -o -maxdepth 2 -type d -name instance)",
       "Bash(git rm *)",
       "Bash(git add *)",
-      "Bash(git commit -m ' *)"
+      "Bash(git commit -m ' *)",
+      "Bash(command -v docker)",
+      "Bash(docker info *)",
+      "Bash(docker rm *)",
+      "Bash(docker run *)",
+      "Bash(docker exec *)",
+      "Bash(break)"
     ]
   }
 }
