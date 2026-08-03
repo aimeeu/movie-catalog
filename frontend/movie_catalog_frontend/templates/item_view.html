@@ -1,0 +1,67 @@
+{% extends "layout.html" %}
+{% block content %}
+<div id="page_title">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-12">
+                <h2>View Movie</h2>
+            </div>
+        </div>
+    </div>
+</div>
+<div id="view_item">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-6 col-lg-3">
+                <img id="img_movie_poster" src="{{ movie.poster_img_url }}"
+                     width="220" height="342"><br/><br/>
+                Poster Image URL: <a href="{{ movie.poster_img_url }}"
+                                     target="_blank">{{ movie.poster_img_url
+                }}</a>
+            </div>
+            <div class="col-md-6 col-lg-9">
+                <div class="table-responsive">
+                    <table class="table">
+                        <thead>
+                        <tr>
+                            <th>{{ movie.title }}</th>
+                        </tr>
+                        </thead>
+                        <tbody>
+                        <tr>
+                            <td>Category: {{ movie.category.name }}</td>
+                        </tr>
+                        <tr>
+                            <td><a href="{{ movie.trailer_url}}"
+                                   id="link_trailer"
+                                   target="_blank">Trailer</a></td>
+                        </tr>
+                        <tr>
+                            <td>{{ movie.description }}</td>
+                        </tr>
+                        <tr>
+                            <td>Record Created By: {{ movie.created_by_username }}
+                            </td>
+                        </tr>
+
+                        <tr>
+                            <td>
+                                {% if session.get('auth_token') %}
+                                <a href="{{ url_for('catalog.edit_movie', movie_id=movie.movie_idnt) }}">Edit</a>
+                                | <a
+                                    href="{{ url_for('catalog.delete_movie', movie_id=movie.movie_idnt) }}">Delete</a>
+                                {% endif %}
+                                &nbsp;&nbsp;&nbsp; <a
+                                    href="{{ url_for('catalog.view_movie_json', movie_id=movie.movie_idnt) }}"
+                                    target="_blank">JSON</a>
+                            </td>
+                        </tr>
+
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

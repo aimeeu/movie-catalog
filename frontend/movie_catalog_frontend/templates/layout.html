@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0, shrink-to-fit=no">
+    <title>Movie Catalog</title>
+    <link rel="stylesheet"
+          href="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.1.3/css/bootstrap.min.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Lora">
+    <link rel="stylesheet" type=text/css
+          href="{{ url_for('static', filename='css/Footer-Basic.css') }}">
+</head>
+
+<body>
+<div id="row_title">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-12">
+                <h1>Movie Catalog</h1>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="row_nav">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-6">
+
+                {% if session.get('auth_token') %}
+                <h5>User: {{ session.get('username') }}</h5> | <a
+                    href="{{url_for('auth.logout')}}">Log Out</a>
+                {% else %}
+                <h5>User not logged in</h5> | <a
+                    href="{{url_for('auth.login')}}">Log In</a>
+                {% endif %}
+            </div>
+            <div class="col-md-6">
+                <div class="row">
+                    {% if session.get('auth_token') %}
+                    <div class="col-md-4"><a href="{{url_for('catalog.add_movie')}}">Add
+                        Movie</a></div>
+                    {% endif %}
+                    <div class="col-md-4"><a
+                            href="{{url_for('catalog.index')}}">Home</a></div>
+                     <div class="col-md-4"><a
+                            href="{{url_for('catalog.fetch_all_movies_json')}}" target="_blank">Movies JSON</a></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="row_messages">
+    <div class="container">
+        <div class="row">
+            <div class="col-md-12">
+                {% with messages = get_flashed_messages(with_categories=true)
+                %}
+                {% if messages %}
+                <h3>Messages</h3>
+                <ul class="flash">
+                    {% for category, message in messages %}
+                    <li class="{{ category }}">{{ message }}</li>
+                    {% endfor %}
+                </ul>
+                {% endif %}
+                {% endwith %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- begin body content -->
+<div id="body_content">
+    {% block content %}
+    {% endblock %}
+</div>
+
+<!-- begin footer -->
+<div class="footer-basic">
+    <footer>
+        <p class="copyright" >
+        <a href="https://www.linkedin.com/in/aimee-ukasick-3a441129/"
+            target="_blank">Aimee Ukasick</a> © 2018
+        </p>
+    </footer>
+</div>
+<!-- end footer -->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jquery/3.3.1/jquery.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/twitter-bootstrap/4.1.3/js/bootstrap.bundle.min.js"></script>
+</body>
+
+</html>
