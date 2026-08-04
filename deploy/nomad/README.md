@@ -6,6 +6,10 @@ different HashiCorp service discovery / service mesh pattern. Only how each task
 peer address (`BACKEND_API_URL`, `DATABASE_URL`) gets injected differs — the
 application code is identical across all four.
 
+This file covers prerequisites and how to run/verify each variant. For a
+block-by-block explanation of what each section of the job specs actually does,
+see [`JOB-SPEC-GUIDE.md`](JOB-SPEC-GUIDE.md).
+
 | File | Demonstrates | Needs Consul? | Needs service mesh? |
 | --- | --- | --- | --- |
 | `01-nomad-native-discovery.nomad.hcl` | Nomad's own service registry | No | No |
@@ -32,7 +36,13 @@ application code is identical across all four.
   tries to pull). `database`'s Dockerfile is trivial enough to build directly on
   each client (`docker build -t movie-catalog-database:v1 database/`); `backend`/
   `frontend` need `docker save` + transfer + `docker load` if your clients can't
-  reach wherever you build them.
+  reach wherever you build them — or a shared registry so each client just
+  `docker pull`s directly.
+- If your Nomad clients span more than one CPU architecture (e.g. an arm64
+  Multipass VM alongside an amd64 cloud instance), a plain `docker build` on
+  one machine won't produce a working image for the other. See
+  [Building Docker Images](../../docs/design.md#building-docker-images) in
+  `docs/design.md` for multi-arch (`arm64`/`amd64`) build instructions.
 
 ## Running a variant
 

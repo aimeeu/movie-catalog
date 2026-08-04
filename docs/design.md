@@ -16,6 +16,7 @@ HashiCorp Nomad/Consul networking patterns.
 - [Sequence Diagrams](#sequence-diagrams)
 - [Known Gotchas](#known-gotchas)
 - [Local Development Setup](#local-development-setup)
+- [Building Docker Images](#building-docker-images)
 - [Nomad/Consul Deployment](#nomadconsul-deployment)
 
 ---
@@ -96,7 +97,8 @@ movie-catalog/
 │   ├── 04-consul-connect-transparent-proxy.nomad.hcl
 │   ├── service-defaults/         # Consul protocol declarations (mesh variants)
 │   ├── intentions/               # Consul allow-list (mesh variants)
-│   └── README.md
+│   ├── README.md
+│   └── JOB-SPEC-GUIDE.md         # block-by-block explanation of the job specs
 └── docker-compose.yml             # local full-stack dev/verification
 ```
 
@@ -288,6 +290,81 @@ Refer to the root [README.md](../README.md#running-services-individually).
 
 ---
 
+## Building Docker Images
+
+`backend`, `frontend`, and `database` each build to a single-platform image by
+default — `docker build` (or `docker compose build`) produces an image for
+whatever architecture the Docker daemon you're running on uses. That's enough
+for local development and for a Nomad cluster where every client shares your
+dev machine's architecture.
+
+You need a multi-architecture (or explicitly cross-architecture) build in two
+situations: your Nomad clients don't all share one CPU architecture (e.g. an
+arm64 Multipass VM on an Apple Silicon Mac alongside an amd64 cloud instance),
+or you're building on one architecture and deploying to clients that only run
+the other (e.g. building on an amd64 CI runner for arm64 clients).
+
+Both base images this project builds on already publish official multi-arch
+manifests (`python:3.14-slim`, `postgres:16-alpine` — both cover `linux/amd64`
+and `linux/arm64/v8`), so nothing in the Dockerfiles themselves needs to change;
+only the build *command* does.
+
+### One-time setup: enable cross-platform builds
+
+Building for an architecture other than the one Docker is currently running on
+needs QEMU emulation registered, plus a builder that supports multiple
+platforms. Docker Desktop (macOS/Windows) ships with both already; on Linux,
+set them up once:
+
+```bash
+docker run --privileged --rm tonistiigi/binfmt --install all
+docker buildx create --name movie-catalog-builder --use
+docker buildx inspect --bootstrap
+```
+
+### Building for one specific architecture
+
+Use `--platform` with `docker buildx build` and `--load` to build for a single
+target architecture and load the result into your local Docker engine, exactly
+as if you'd run a normal `docker build` on a machine of that architecture:
+
+```bash
+docker buildx build --platform linux/arm64 -t movie-catalog-backend:v1 --load backend/
+docker buildx build --platform linux/amd64 -t movie-catalog-backend:v1 --load backend/
+```
+
+Repeat per service (`backend/`, `frontend/`, `database/`). `--load` only
+supports one platform per invocation — Docker's local image store has no
+concept of a multi-platform image, only a registry does (next section).
+
+### Building both architectures under one tag (registry required)
+
+If you want a single tag that resolves to the right architecture automatically
+on every Nomad client — no per-client rebuild, no `docker save`/`docker load`
+juggling — build both platforms in one invocation and `--push` the resulting
+multi-platform manifest to a registry your Nomad clients can reach:
+
+```bash
+docker buildx build \
+  --platform linux/amd64,linux/arm64 \
+  -t <registry>/movie-catalog-backend:v1 \
+  --push \
+  backend/
+```
+
+Repeat for `frontend/`. `database/`'s Dockerfile is trivial (no `COPY` of app
+code, just a `HEALTHCHECK` layered on `postgres:16-alpine`) — building it
+natively and directly on each client, as [`deploy/nomad/README.md`](../deploy/nomad/README.md)
+already suggests, is usually simpler than involving a registry for it at all.
+
+Once a multi-platform manifest is pushed, `docker pull` (and Nomad's Docker
+driver) automatically selects the slice matching each client's own
+architecture from that same `:v1` tag — the per-client image-transfer steps in
+[`deploy/nomad/README.md`](../deploy/nomad/README.md#prerequisites) only apply
+if you're *not* using a shared registry.
+
+---
+
 ## Nomad/Consul Deployment
 
 `deploy/nomad/` contains four job spec variants deploying the same three Docker
@@ -303,4 +380,7 @@ images with different HashiCorp networking patterns:
 Refer to [`deploy/nomad/README.md`](../deploy/nomad/README.md) for prerequisites and
 per-variant run/verify steps, including the constraint that (c) and (d) can't run
 simultaneously (they register Connect-enabled services under the same Consul
-service names).
+service names). Refer to
+[`deploy/nomad/JOB-SPEC-GUIDE.md`](../deploy/nomad/JOB-SPEC-GUIDE.md) for a
+block-by-block explanation of every HCL section in the four job specs — useful
+if you're editing one of them rather than just running it.

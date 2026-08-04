@@ -81,7 +81,12 @@ wired together with different HashiCorp networking patterns: Nomad native servic
 discovery, Consul service discovery, Consul Connect service mesh (explicit
 upstreams), and Consul Connect service mesh (transparent proxy). See
 [`deploy/nomad/README.md`](deploy/nomad/README.md) for prerequisites and per-variant
-run/verify steps.
+run/verify steps, and
+[`deploy/nomad/JOB-SPEC-GUIDE.md`](deploy/nomad/JOB-SPEC-GUIDE.md) for a
+block-by-block explanation of the job specs themselves. Building images for a
+Nomad cluster that mixes CPU architectures (arm64/amd64)? See
+[Building Docker Images](docs/design.md#building-docker-images) in
+`docs/design.md`.
 
 ## License
 
