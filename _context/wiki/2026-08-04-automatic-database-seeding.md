@@ -268,15 +268,52 @@ address/socket details weren't fully confirmed from the docs in this pass).
 More privilege granted to a task, more moving parts, for comparatively
 little benefit over the read-only direction above.
 
+## Follow-up: getting images onto every client (`push-images.sh`)
+
+Separate blocker hit while redeploying for real-cluster verification (below):
+each Multipass client VM runs its own isolated Docker daemon, so a fresh
+`docker build` on the dev machine doesn't make an image available to any
+client — jobs failed with `pull access denied` since nothing pushes these
+local-only images to a registry. Root-caused, then automated the existing
+manual `docker save` / `multipass transfer` / `docker load` workaround (see
+`README.md`'s "Getting images onto every Nomad client" section) into
+`deploy/nomad/scripts/push-images.sh`, per explicit user request. Behavior,
+per the user's own answers to clarifying questions:
+
+- Always rebuilds all three images (backend, frontend, database) fresh, saves
+  them to one tarball.
+- Discovers client VMs via `multipass list --format csv`, filtering for any
+  instance name containing `"client"` — matches this cluster's naming
+  (`*-client-N`, `*-ingress-client-N`), excludes `*-server-N`. No arguments
+  needed.
+- Always transfers + loads onto every discovered, running client VM; a
+  failure on one VM doesn't stop the others, and a summary (succeeded/
+  skipped/failed) prints at the end.
+
+Written to be portable across macOS's ancient system `/bin/bash` (3.2.57, no
+`mapfile`/`readarray`) and modern Homebrew bash, since `#!/usr/bin/env bash`
+isn't guaranteed to resolve to a modern bash on every Mac — verified
+`bash -n` clean under both. Live-tested end-to-end against the real
+Multipass cluster: built all three images, transferred and loaded onto all
+three client VMs, confirmed present via `docker images` on each, confirmed
+local tarball cleanup. `README.md`'s Option B now references it as the
+one-command path, keeping the manual steps as the underlying explanation.
+
+## Real-cluster verification (2026-08-04)
+
+Deployed `01-nomad-native-discovery.nomad.hcl` fresh on the actual
+`nomad-infrastructure`-provisioned Multipass cluster (after purging the prior
+job and refreshing images with `push-images.sh` above) — automatic
+`poststart` seeding and the Nomad Variable admin-password template both
+confirmed working end to end, not just on the local dev agent. User
+confirmed testing successful.
+
+All work from this note (seeding idempotency, the `seed` task, the Nomad
+Variable password template, `push-images.sh`) is committed — squashed into
+`8105f93 Add dynamic host volume` on `refactor`.
+
 ## Open follow-ups
 
-- **Real-cluster verification is still pending** for both the automatic
-  seeding and the Nomad Variable password change — same caveat as the
-  host-volume work: what's proven here is code-level (idempotency test) plus
-  live verification on the *local dev agent* (template rendering behavior
-  specifically), not an end-to-end run on the actual Multipass cluster.
 - If "after" (task-writes-its-own-variable) is ever wanted, the Task API
   address/socket details need confirming against the docs before
   implementing — not fully resolved in this research pass.
-- Not yet committed to git — working-tree changes pending review, same as
-  the host-volume work.

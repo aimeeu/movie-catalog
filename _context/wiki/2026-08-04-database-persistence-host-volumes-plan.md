@@ -225,15 +225,22 @@ was reachable from this session:
    local job running on the new job version rather than tearing down state
    that predated this session.
 
+## Real-cluster verification (2026-08-04)
+
+Confirmed on the actual `nomad-infrastructure`-provisioned Multipass cluster,
+not just the local dev agent used for the spike above: purged the prior job,
+deployed `01-nomad-native-discovery.nomad.hcl` fresh (after refreshing all
+three images on every client via `deploy/nomad/scripts/push-images.sh` — see
+`2026-08-04-automatic-database-seeding.md`'s push-images follow-up), and the
+`database` group's dynamic host volume held up under real restart/reschedule
+on real Linux clients. User confirmed testing successful.
+
+All work from this note (volume spec, job spec changes, docs) is committed —
+squashed into `8105f93 Add dynamic host volume` on `refactor`.
+
 ## Open follow-ups
 
-- **The real acceptance test is still open**: the above ran against a local
-  dev agent, not the actual `nomad-infrastructure`-provisioned cluster. Worth
-  repeating at least once there (deploy, seed, `nomad job stop`, `nomad job
-  run`, confirm a real movie survives) before considering this done for that
-  environment.
 - All four variants got the volume change together, in one pass — no
   technical reason emerged to phase it, since the `database` group's shape is
   otherwise identical across all four (see the comparison table in
   `JOB-SPEC-GUIDE.md`).
-- Not yet committed to git — these are working-tree changes pending review.
