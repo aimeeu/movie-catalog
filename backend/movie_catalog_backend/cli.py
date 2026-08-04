@@ -12,7 +12,10 @@ def seed_db(drop):
     if drop:
         db.drop_all()
     db.create_all()
-    generated_password = load_data()
+    seeded, generated_password = load_data()
+    if not seeded:
+        click.echo("Database already seeded - skipping")
+        return
     click.echo("Database seeded")
     if generated_password:
         click.echo(f"Generated admin password: {generated_password}")

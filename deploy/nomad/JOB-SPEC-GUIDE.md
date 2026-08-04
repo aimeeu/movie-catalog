@@ -13,10 +13,12 @@ syntax cold. For *running* the jobs (prerequisites, verify steps, cleanup), see
 - [The `job` block](#the-job-block)
 - [The `group` block](#the-group-block)
 - [The `network` block](#the-network-block)
+- [The `volume` block](#the-volume-block)
 - [The `service` block](#the-service-block)
 - [The `check` block](#the-check-block)
 - [The `connect` block](#the-connect-block)
 - [The `task` block](#the-task-block)
+- [The `lifecycle` block](#the-lifecycle-block)
 - [Section-by-section comparison](#section-by-section-comparison)
 - [Companion Consul config: `service-defaults/` and `intentions/`](#companion-consul-config-service-defaults-and-intentions)
 - [Field choices that look arbitrary but aren't](#field-choices-that-look-arbitrary-but-arent)
@@ -183,6 +185,67 @@ depend on (see [The `task` block](#the-task-block)). (a) doesn't need it (Nomad
 template rendering, not DNS); (c)/(d) don't need it either (Envoy's sidecar
 handles upstream resolution, not the app's own resolver).
 
+## The `volume` block
+
+Declared at the `group` level, in the `database` group of **every** variant —
+the one thing all four job specs share identically, since Postgres's storage
+need doesn't depend on which discovery/mesh pattern is in play:
+
+```hcl
+volume "data" {
+  type   = "host"
+  source = "movie-catalog-database-data"
+  sticky = true
+}
+```
+
+- `type = "host"` — a Nomad host volume (as opposed to `"csi"`). Specifically a
+  **dynamic** host volume here: one created ahead of time with
+  `nomad volume create` against the spec in
+  [`volumes/database-data.hcl`](volumes/database-data.hcl), not a `static`
+  host volume declared in the Nomad agent's own config file.
+- `source` — must match the volume's registered `name`, not its generated ID.
+  Nomad's scheduler uses this to constrain placement: the `database` group will
+  only ever be scheduled on a client that actually has a volume by this name —
+  automatic, no extra `constraint` block needed.
+- `sticky = true` — on reschedule, Nomad rebinds the *same* volume to the *same*
+  allocation rather than treating it as a fresh claim. Recommended by Nomad's
+  own docs for stateful workloads on dynamic host volumes; without it you'd be
+  relying on the source-name match alone.
+
+The `database` task then claims it with a `volume_mount` (see
+[The `task` block](#the-task-block)):
+
+```hcl
+volume_mount {
+  volume      = "data"
+  destination = "/var/lib/postgresql/data"
+}
+```
+
+`volume` here refers to the volume block's *label* (`"data"`), not the
+`source` name. `destination` is `postgres:16-alpine`'s `PGDATA` default — no
+`PGDATA` env var override needed.
+
+**Why this doesn't need a `parameters {}` block for ownership.** Nomad's
+built-in `mkdir` plugin creates a fresh volume directory owned by whatever user
+ran the Nomad client agent process, with no override needed only if that lines
+up with what the container expects. On a cluster where the Nomad agent runs as
+root and the task's docker `config` block sets no `user` (true for all four
+variants here), the container starts as root too — and the official Postgres
+image's entrypoint is specifically written to detect that, `chown` the mount to
+the `postgres` user, and only then drop privileges. Confirmed live (both by
+reading `client/hostvolumemanager/host_volume_plugin.go` in Nomad's own source
+and by running it end-to-end) — see
+`_context/wiki/2026-08-04-database-persistence-host-volumes-plan.md` for the
+full spike writeup. A cluster that runs its Nomad agents as a non-root user, or
+sets `config.user` on the database task, would need
+`parameters { uid = "70" gid = "70" }` in the volume spec instead.
+
+**Tradeoff worth knowing:** before this, the `database` group could schedule on
+any eligible client. Now it's pinned to whichever one holds the volume — the
+same tradeoff every stateful Nomad workload makes, not specific to this app.
+
 ## The `service` block
 
 Declared at the `group` level (not inside `task`) — this is how Nomad registers
@@ -324,6 +387,13 @@ task "backend" {
 
   template { ... }          # (a) only
 
+  restart {                 # backend/frontend in every variant
+    attempts = 3
+    delay    = "10s"
+    interval = "2m"
+    mode     = "delay"
+  }
+
   resources {
     cpu    = 200
     memory = 256
@@ -368,9 +438,155 @@ task "backend" {
   This is (a)'s entire discovery mechanism — no Consul, no DNS, just a
   Nomad-native lookup re-rendered live and re-injected as an env var whenever the
   upstream's registration changes.
+- `restart` — **on `backend` and `frontend` in every variant** (not on
+  `database`, which has no upstream dependency of its own). Overrides Nomad's
+  default restart policy (`attempts = 2`, `interval = "30m"`, `mode = "fail"`)
+  to keep retrying indefinitely (`mode = "delay"`) instead of permanently
+  failing the allocation after two quick attempts. This exists because of a
+  real cold-start race: Nomad has no `depends_on`-style ordering between
+  groups, so on a fresh deploy `backend` can start (and, in (a), render an
+  *empty* `nomadService` template) before `database` finishes initializing
+  Postgres and passing its health check — and Nomad's default policy gives up
+  faster than a cold Postgres typically becomes healthy, leaving the alloc
+  stuck `failed` until someone runs `nomad job run` again by hand. `mode =
+  "delay"` makes that recovery automatic. In (b)/(c)/(d), `DATABASE_URL`/
+  `BACKEND_API_URL` are static strings rather than a template, so the task
+  won't crash on boot the way (a)'s does — but its first real DB
+  query/health check still fails until the upstream is actually reachable, so
+  the same generous restart policy applies there too, for consistency and to
+  ride out that same startup window automatically.
 - `resources` — `cpu` (MHz) and `memory` (MB) request. Sized generously for a
   demo (`200`–`300` cpu, `256` memory per task) rather than tuned; not
   representative of production sizing.
+
+## The `lifecycle` block
+
+Only on the `seed` task, a second task in the `backend` group (alongside
+`backend` itself) present in **every** variant:
+
+```hcl
+task "seed" {
+  driver = "docker"
+
+  lifecycle {
+    hook    = "poststart"
+    sidecar = false
+  }
+
+  config {
+    image   = "movie-catalog-backend:v1"
+    command = "flask"
+    args    = ["--app", "movie_catalog_backend", "seed-db"]
+  }
+
+  env { ... }        # duplicated from the `backend` task — see below
+  restart { ... }     # same shape as `backend`'s own restart block
+
+  resources {
+    cpu    = 100
+    memory = 128
+  }
+}
+```
+
+- `hook = "poststart"` — starts once every non-lifecycle ("main") task in the
+  *same group* is running. Here that's `backend`'s main task — the one thing
+  `seed` actually needs, since seeding goes through the app's own database
+  connection, not a direct Postgres client.
+- `sidecar = false` — this task is ephemeral: it runs to completion once and
+  is not restarted after success (unlike `sidecar = true`, for a long-lived
+  task that should keep running alongside `backend`'s main task, e.g. a log
+  shipper).
+- **Why this isn't on the `database` task instead.** Two independent reasons,
+  either one sufficient on its own:
+  1. `lifecycle` hooks only coordinate tasks *within the same group* — they
+     can't reach across from `database`'s group into `backend`'s (or
+     vice versa).
+  2. Seeding needs the `flask` CLI and this app's SQLAlchemy models, which
+     only exist in the `movie-catalog-backend` image. `database`'s image is
+     bare `postgres:16-alpine` — no Python, no app code, no schema of its own
+     (see [`docs/design.md`](../../docs/design.md#project-structure)).
+- `config.command`/`config.args` — overrides the image's default `CMD`
+  (`gunicorn -b 0.0.0.0:5000 wsgi:app`) to run `flask --app
+  movie_catalog_backend seed-db` instead. Same image as `backend`, different
+  entrypoint.
+- **`env` (and, in variant (a), `template`) are duplicated from the `backend`
+  task**, not shared. Nomad HCL2 has no `locals {}` block to factor out a
+  single copy — each task in a group has its own independent `env`/`template`
+  config, even when, as here, the values need to be identical. Keep both in
+  sync by hand if either changes.
+- **Why `seed` needs its own `restart` block, not just `backend`'s.** These
+  are two separate tasks with independent restart policies — `backend`
+  having a generous one doesn't cover `seed`. Same `mode = "delay"` reasoning
+  as `backend`'s own block: `flask seed-db` can fail to connect if it starts
+  before `database` is actually reachable (poststart only guarantees
+  `backend`'s *main task* is running, not that `database` is ready — Nomad
+  has no cross-group ordering at all), and Nomad's default restart policy
+  gives up faster than a cold Postgres typically becomes healthy.
+- **Why this is safe to let re-run on every future alloc restart, not just
+  the first deploy.** `flask seed-db`'s `load_data()` checks for an existing
+  `admin` user first and returns immediately if found — see
+  `backend/movie_catalog_backend/seed_data.py`. Without that guard, a second
+  run would hit `User.username`'s unique constraint on the `"admin"` row and
+  crash every time `seed` fires on an already-seeded volume (which, thanks to
+  [the `volume` block](#the-volume-block), is every deploy after the first).
+- In bridge-mode variants (c)/(d), `seed` needs no `connect {}` of its own.
+  `connect` is declared once, at the group's `service` level — every task in
+  that group (including `seed`) already shares the same bridge network
+  namespace as `backend`, and therefore the same Envoy upstream/transparent-
+  proxy redirect rules, without any per-task mesh configuration.
+
+### Optional: a deterministic admin password via a Nomad Variable
+
+A second `template` block on `seed`, present in every variant, lets an
+operator pre-set the seeded admin password instead of getting a random one:
+
+```hcl
+template {
+  data        = <<EOH
+{{ if nomadVarExists "nomad/jobs/movie-catalog-nomad-sd/backend/seed" }}
+{{ with nomadVar "nomad/jobs/movie-catalog-nomad-sd/backend/seed" }}
+SEED_ADMIN_PASSWORD = "{{ .admin_password }}"
+{{ end }}
+{{ end }}
+EOH
+  destination = "local/seed-password-env.txt"
+  env         = true
+}
+```
+
+- `nomadVar "<path>"` reads a [Nomad
+  Variable](https://developer.hashicorp.com/nomad/docs/concepts/variables) —
+  encrypted, Raft-replicated key/value data, separate from `service`/`check`
+  registrations. **It blocks the template render until the path exists** if
+  called directly on a path that isn't there yet — wrapping it in `{{ if
+  nomadVarExists "<path>" }}` avoids that: if the variable was never created,
+  the whole block renders to nothing (no `SEED_ADMIN_PASSWORD` line at all),
+  and `seed_data.py`'s existing random-password fallback applies exactly as
+  before. Nothing breaks if you never touch this.
+- The path (`nomad/jobs/<job-id>/backend/seed`) is **every task's own
+  implicit Nomad Variables path** (`nomad/jobs/$job_id/$task_group/$task_name`)
+  — every task automatically has read/list access to it via its workload
+  identity, with **no ACL policy setup required**. This is why the path
+  literal differs per variant (matching each file's own `job "..."` ID) —
+  not something that needs explaining as a cross-variant inconsistency, it's
+  just each variant addressing its own job.
+- To use it: `nomad var put nomad/jobs/movie-catalog-nomad-sd/backend/seed
+  admin_password=<your-password>` once, before (or after — the template
+  re-renders live on change, same as the `nomadService` ones do) running the
+  job. Retrieve it later with `nomad var get <same path>` — durable in
+  Nomad's own state, unlike the generated-password log line, which is a
+  one-time print that Nomad eventually garbage-collects. See
+  [`README.md`](README.md#seeding-the-database).
+- This only covers *reading* a pre-set value. Nomad Variables also support a
+  task *writing* one back (e.g. having `seed` generate a password and store
+  it itself) — deliberately not implemented here. That direction needs an
+  `identity { env = true }` block for a usable token, plus an **explicit**
+  ACL policy scoped to that exact job/group/task (`nomad acl policy apply
+  -job ... -group backend -task seed ...`) — the implicit access every task
+  gets is read/list only, not write — plus something inside the container
+  able to call Nomad's API. More moving parts and more privilege granted to
+  a task for comparatively little benefit over this read-only direction.
 
 ## Section-by-section comparison
 
@@ -378,6 +594,9 @@ task "backend" {
 | --- | --- | --- | --- | --- |
 | `network.mode` | host (default) | host (default) | `bridge` | `bridge` |
 | `network.dns` | — | `172.17.0.1` | — | — |
+| `database` group `volume`/`volume_mount` | identical | identical | identical | identical |
+| `backend`/`frontend` `restart` block | identical | identical | identical | identical |
+| `backend` group `seed` task | identical | identical | identical | identical |
 | `service.provider` | `nomad` | `consul` | `consul` | `consul` |
 | `service.address` | set | set | unset | unset |
 | `group.shutdown_delay` | — | `10s` | `10s` | `10s` |
@@ -436,3 +655,14 @@ you "simplify" one of these back to what looks like the obvious version:
   ID, no new container created from the new image layer *unless* you also
   `nomad alloc restart <alloc-id> <task>`. Easy to mistake for "my change didn't
   ship" when it actually means "the old container is still running."
+- **`backend`/`frontend` need a non-default `restart` block, or a fresh
+  cold-start deploy can strand them permanently `failed`.** Confirmed live on
+  (a): `backend` started before `database` had finished initializing Postgres
+  and passing its health check, its `nomadService` template rendered empty,
+  Flask-SQLAlchemy raised `RuntimeError: Either 'SQLALCHEMY_DATABASE_URI' or
+  'SQLALCHEMY_BINDS' must be set.` on boot, and the container kept crashing —
+  burning through Nomad's default restart budget (2 attempts in 30m) in under
+  a minute, well before the cold database became healthy. `mode = "delay"`
+  (see [The `task` block](#the-task-block)) fixes it by never permanently
+  giving up locally; without it, recovery requires a manual `nomad job run` to
+  trigger a fresh evaluation once the dependency is actually ready.

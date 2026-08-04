@@ -97,6 +97,7 @@ movie-catalog/
 │   ├── 04-consul-connect-transparent-proxy.nomad.hcl
 │   ├── service-defaults/         # Consul protocol declarations (mesh variants)
 │   ├── intentions/               # Consul allow-list (mesh variants)
+│   ├── volumes/                  # dynamic host volume spec (database persistence)
 │   ├── README.md
 │   └── JOB-SPEC-GUIDE.md         # block-by-block explanation of the job specs
 └── docker-compose.yml             # local full-stack dev/verification
@@ -257,13 +258,25 @@ sequenceDiagram
   is intentional debt, not accidental — see [Data Model](#data-model).
 - Backend's `/healthz` does a real `SELECT 1`, so it fails (correctly) if Postgres
   isn't reachable — don't simplify it to a static `200`.
-- The database Docker image has no init SQL and no volumes declared in the Nomad
-  job specs — a Nomad-scheduled Postgres task loses its data on any restart/
-  reschedule. Fine for a demo; re-run `flask seed-db` after any redeploy.
+- The database Docker image has no init SQL — schema and seed data are owned by
+  the backend (`flask seed-db`), not baked into the image. All four Nomad job
+  specs' `database` groups mount a dynamic host volume at
+  `/var/lib/postgresql/data`, so data *does* survive `nomad job stop`/
+  reschedule now — see
+  [`deploy/nomad/JOB-SPEC-GUIDE.md`](../deploy/nomad/JOB-SPEC-GUIDE.md#the-volume-block).
+- `flask seed-db` is idempotent — `load_data()` in `seed_data.py` skips
+  seeding if an `admin` user already exists, rather than crashing on a
+  duplicate-username insert. This is what lets every Nomad job spec's
+  `backend` group run it automatically via a `poststart` `seed` task on
+  *every* deploy (see
+  [`deploy/nomad/JOB-SPEC-GUIDE.md`](../deploy/nomad/JOB-SPEC-GUIDE.md#the-lifecycle-block))
+  rather than needing a manual step each time — don't regress the guard back
+  to an unconditional insert.
 - `flask seed-db` generates a random admin password by default and prints it once
-  — capture it from the command output (or `nomad alloc exec ... flask ... seed-db`
-  in a deployed environment). Set `SEED_ADMIN_PASSWORD` for a deterministic
-  password instead (e.g. CI, docker-compose).
+  — capture it from the command output (docker-compose/local), or from the
+  `seed` task's logs (`nomad alloc logs -task seed <alloc-id>`) in a Nomad
+  deployment. Set `SEED_ADMIN_PASSWORD` for a deterministic password instead
+  (e.g. CI, docker-compose).
 
 ---
 

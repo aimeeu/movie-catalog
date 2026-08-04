@@ -31,18 +31,100 @@ see [`JOB-SPEC-GUIDE.md`](JOB-SPEC-GUIDE.md).
   `CONSUL_HTTP_ADDR`, `CONSUL_HTTP_TOKEN`, and the relevant CA certs) — however your
   cluster provisions those.
 - The three images built and present on every Nomad client that might schedule
-  these jobs, tagged `:v1` (**never** `:latest` — Nomad's Docker driver only skips a
-  pull attempt for non-`:latest` tags already present locally; `:latest` always
-  tries to pull). `database`'s Dockerfile is trivial enough to build directly on
-  each client (`docker build -t movie-catalog-database:v1 database/`); `backend`/
-  `frontend` need `docker save` + transfer + `docker load` if your clients can't
-  reach wherever you build them — or a shared registry so each client just
-  `docker pull`s directly.
+  these jobs, tagged `:v1` (**never** `:latest` — Nomad's Docker driver only
+  skips a pull attempt for non-`:latest` tags already present locally; `:latest`
+  always tries to pull). Refer to the [Getting images onto every Nomad
+  client](#getting-images-onto-every-nomad-client) section for instructions.
+  This is the single most common thing to trip up a first run.
 - If your Nomad clients span more than one CPU architecture (e.g. an arm64
   Multipass VM alongside an amd64 cloud instance), a plain `docker build` on
-  one machine won't produce a working image for the other. See
+  one machine won't produce a working image for the other. Refer to
   [Building Docker Images](../../docs/design.md#building-docker-images) in
   `docs/design.md` for multi-arch (`arm64`/`amd64`) build instructions.
+
+### Getting images onto every Nomad client
+
+Each Nomad client's Docker daemon has its own separate image store — it is
+**not** the same store as the one your local `docker build`/`docker compose
+build` populated. If an image isn't already sitting in a given client's own
+Docker, Nomad's Docker driver falls back to a registry pull, and since these
+are private, local-only `:v1` tags that don't exist on Docker Hub, that pull
+fails:
+
+```text
+Driver Failure: Failed to pull `movie-catalog-database:v1`: Error response
+from daemon: pull access denied for movie-catalog-database, repository does
+not exist or may require 'docker login'
+```
+
+**You do not need to push these images to Docker Hub (or any registry) to fix
+this** — that's disproportionate for private demo images. Two options instead:
+
+**Option A — build directly on each client.** Works well for `database`
+(its Dockerfile has no `COPY`, so no repo sync needed):
+
+```bash
+docker build -t movie-catalog-database:v1 database/
+```
+
+`backend`/`frontend` `COPY . .` real app code, so this option means getting
+the whole repo onto each client first — usually more hassle than Option B.
+
+**Option B — build once, ship the image tarball to every client.** No
+registry, and no architecture concerns as long as your build machine and every
+client share a CPU architecture (e.g. an Apple Silicon Mac building for arm64
+Multipass VMs):
+
+```bash
+# once, on whichever machine already has the three images built
+docker save movie-catalog-backend:v1 movie-catalog-frontend:v1 movie-catalog-database:v1 \
+  -o /tmp/movie-catalog-images.tar
+
+# repeat per client that might schedule these tasks — substitute your own
+# transfer mechanism; this example uses Multipass
+multipass transfer /tmp/movie-catalog-images.tar <client-name>:/tmp/movie-catalog-images.tar
+multipass exec <client-name> -- docker load -i /tmp/movie-catalog-images.tar
+```
+
+If your cluster is Multipass-based,
+[`scripts/push-images.sh`](scripts/push-images.sh) does exactly this for all
+three images across every client automatically — it discovers client VMs via
+`multipass list` (any instance name containing `"client"`), rebuilds all
+three images fresh, and transfers/loads onto each one:
+
+```bash
+deploy/nomad/scripts/push-images.sh
+```
+
+`nomad node status` lists your cluster's client names/IDs if you're not sure
+which clients might schedule a given task. If your clients *can* all reach a
+shared registry, `docker push`/pulling an equivalent tag from there works too
+— just keep the explicit `:v1` tag either way, for the reason above.
+
+One thing this project's dynamic host volume (see [Creating the database
+volume](#creating-the-database-volume)) changes: the `database` group is now
+pinned to whichever client holds that volume — `nomad node status <id>` shows
+`Host Volumes = movie-catalog-database-data` on that one. `backend`/`frontend`
+have no such pin and can land on any client, so give all of them the image,
+not just the one running `database`.
+
+## Creating the database volume
+
+All four variants mount a Nomad dynamic host volume at the `database` group's
+Postgres data directory, so data survives `nomad job stop`/reschedule. Create it
+once per environment, before running any variant for the first time (no need to
+re-create it if you already ran a different variant — all four reference the
+same volume by name):
+
+```bash
+nomad volume create deploy/nomad/volumes/database-data.hcl
+```
+
+This uses Nomad's built-in `mkdir` plugin (no extra install) and pins the
+`database` group to whichever client the volume lands on. See
+[`JOB-SPEC-GUIDE.md`](JOB-SPEC-GUIDE.md#the-volume-block) for what the spec
+does and why no `parameters {}` override is needed for Postgres's ownership
+requirements.
 
 ## Running a variant
 
@@ -74,16 +156,79 @@ consul config write deploy/nomad/intentions/backend.hcl
 
 ## Seeding the database
 
-Nomad-scheduled Postgres has no persistent volume in these job specs — data is
-lost on any restart/reschedule. After every fresh deploy:
+Seeding is automatic — the `backend` group has a `poststart` `seed` task that
+runs `flask seed-db` once `backend`'s main task is up, on every deploy. It's
+idempotent (skips if an `admin` user already exists), so it's a no-op on every
+redeploy after the first — you don't need to run anything by hand. See
+[`JOB-SPEC-GUIDE.md`](JOB-SPEC-GUIDE.md#the-lifecycle-block) for how it works.
+
+**Prefer a deterministic password instead of a generated one?** Pre-set it as
+a [Nomad Variable](https://developer.hashicorp.com/nomad/docs/concepts/variables)
+before (or after) running the job — no ACL policy setup needed, since every
+task already has read access to its own implicit variable path:
 
 ```bash
-nomad job status movie-catalog-nomad-sd   # find the backend alloc ID
-nomad alloc exec -task backend <alloc-id> flask --app movie_catalog_backend seed-db
+nomad var put nomad/jobs/movie-catalog-nomad-sd/backend/seed \
+  admin_password=<your-password>
 ```
 
+(Substitute the job ID for whichever variant you're running —
+`movie-catalog-consul-sd`, `movie-catalog-mesh-upstreams`, or
+`movie-catalog-mesh-tproxy` — the path is always `nomad/jobs/<job-id>/backend/seed`.)
+`seed_data.py` picks this up the same way it already picks up
+`SEED_ADMIN_PASSWORD` for docker-compose/CI. Retrieve it anytime later with
+`nomad var get <same path>` — durable in Nomad's own state, unlike the
+generated-password log line below. See
+[`JOB-SPEC-GUIDE.md`](JOB-SPEC-GUIDE.md#optional-a-deterministic-admin-password-via-a-nomad-variable)
+for how it works.
+
+If you don't set this, the generated admin password is only printed once, to
+the `seed` task's own logs — capture it soon after the *first* deploy. Every
+later redeploy's `seed` task just logs "already seeded" and never reprints
+it, and Nomad eventually garbage-collects a terminal allocation's logs, so
+there's no way to retrieve the original password once both of those have
+happened:
+
+```bash
+BACKEND_ALLOC=$(nomad job allocs -t \
+  '{{range .}}{{if and (eq .TaskGroup "backend") (eq .ClientStatus "running")}}{{.ID}}{{end}}{{end}}' \
+  movie-catalog-nomad-sd)
+
+nomad alloc logs -task seed "$BACKEND_ALLOC"
+```
+
+If you've already lost it, two ways to recover — pick based on whether you
+care about keeping the existing categories/movies:
+
+- **Reset just the password, keep the data** — `flask shell` is a built-in
+  Flask CLI command, no code changes needed:
+
+  ```bash
+  nomad alloc exec -task backend "$BACKEND_ALLOC" flask --app movie_catalog_backend shell
+  ```
+
+  then, inside the shell:
+
+  ```python
+  from movie_catalog_backend.models import User
+  from movie_catalog_backend.extensions import db
+  from movie_catalog_backend.auth import hash_password
+  u = User.query.filter_by(username="admin").first()
+  u.password_hash = hash_password("your-new-password")
+  db.session.commit()
+  ```
+
+- **Wipe and re-seed with a fresh generated password** — simpler, but
+  destroys all existing categories/movies too, not just the password:
+
+  ```bash
+  nomad alloc exec -task backend "$BACKEND_ALLOC" flask --app movie_catalog_backend seed-db --drop
+  ```
+
 This prints a generated admin password once — save it. Use `--drop` to wipe and
-re-seed an already-seeded database (also generates a fresh password).
+re-seed an already-seeded database (also generates a fresh password). You'd only
+need to re-seed after `nomad volume delete`ing and re-creating the volume (see
+[Cleaning up](#cleaning-up)) — not after a normal stop/restart.
 
 ## Verifying
 
@@ -142,4 +287,12 @@ consul config delete -kind service-intentions -name movie-catalog-database
 consul config delete -kind service-defaults -name movie-catalog-frontend
 consul config delete -kind service-defaults -name movie-catalog-backend
 consul config delete -kind service-defaults -name movie-catalog-database
+```
+
+The database volume outlives any single job (it's shared across all four
+variants), so it isn't removed by `job stop -purge`. Delete it explicitly if you
+want a genuinely clean slate — this permanently destroys the Postgres data:
+
+```bash
+nomad volume delete -type=host movie-catalog-database-data
 ```

@@ -7,11 +7,14 @@ from .models import Category, Movie, User
 
 
 def load_data():
+    if User.query.filter_by(username="admin").first():
+        return False, None
+
     admin, generated_password = _create_admin_user()
     categories = _create_categories(admin)
     _create_movies(admin, categories)
     db.session.commit()
-    return generated_password
+    return True, generated_password
 
 
 def _create_admin_user():
