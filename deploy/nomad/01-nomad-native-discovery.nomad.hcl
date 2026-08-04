@@ -11,6 +11,12 @@ variable "deployment_platform" {
   default     = "generic"
 }
 
+variable "frontend_port" {
+  description = "Static host port the frontend listens on."
+  type        = number
+  default     = 8080
+}
+
 job "movie-catalog-nomad-sd" {
 
   group "database" {
@@ -114,7 +120,7 @@ EOH
 
     network {
       port "http" {
-        static = 8080
+        static = var.frontend_port
         to     = 5000
       }
     }

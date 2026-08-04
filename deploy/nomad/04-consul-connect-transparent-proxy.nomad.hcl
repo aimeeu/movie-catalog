@@ -23,6 +23,12 @@
 #   consul config write deploy/nomad/intentions/backend.hcl
 #   nomad job run deploy/nomad/04-consul-connect-transparent-proxy.nomad.hcl
 
+variable "frontend_port" {
+  description = "Static host port the frontend listens on."
+  type        = number
+  default     = 8083
+}
+
 job "movie-catalog-mesh-tproxy" {
 
   group "database" {
@@ -124,7 +130,7 @@ job "movie-catalog-mesh-tproxy" {
       mode = "bridge"
 
       port "http" {
-        static = 8083
+        static = var.frontend_port
         to     = 5000
       }
     }

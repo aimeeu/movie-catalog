@@ -18,6 +18,12 @@
 #   consul config write deploy/nomad/intentions/backend.hcl
 #   nomad job run deploy/nomad/03-consul-connect-upstreams.nomad.hcl
 
+variable "frontend_port" {
+  description = "Static host port the frontend listens on."
+  type        = number
+  default     = 8082
+}
+
 job "movie-catalog-mesh-upstreams" {
 
   group "database" {
@@ -119,7 +125,7 @@ job "movie-catalog-mesh-upstreams" {
       mode = "bridge"
 
       port "http" {
-        static = 8082
+        static = var.frontend_port
         to     = 5000
       }
     }

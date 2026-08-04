@@ -284,7 +284,7 @@ Open <http://localhost:8080>.
 
 ### Individual services
 
-See the root [README.md](../README.md#running-services-individually).
+Refer to the root [README.md](../README.md#running-services-individually).
 
 ---
 

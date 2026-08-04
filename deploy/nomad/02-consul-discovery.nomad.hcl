@@ -12,6 +12,12 @@ variable "deployment_platform" {
   default     = "generic"
 }
 
+variable "frontend_port" {
+  description = "Static host port the frontend listens on."
+  type        = number
+  default     = 8081
+}
+
 job "movie-catalog-consul-sd" {
 
   group "database" {
@@ -117,7 +123,7 @@ job "movie-catalog-consul-sd" {
 
     network {
       port "http" {
-        static = 8081
+        static = var.frontend_port
         to     = 5000
       }
       dns {

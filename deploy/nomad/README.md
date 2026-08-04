@@ -41,6 +41,16 @@ nomad job validate deploy/nomad/01-nomad-native-discovery.nomad.hcl
 nomad job run deploy/nomad/01-nomad-native-discovery.nomad.hcl
 ```
 
+Each job spec exposes a `frontend_port` variable for the static host port the
+frontend listens on (defaults: (a) `8080`, (b) `8081`, (c) `8082`, (d) `8083` — kept
+distinct by default so all four can run concurrently, except for the (c)/(d)
+constraint below). Override it with `-var` if the default is already in use or
+your deployment target requires a specific port:
+
+```bash
+nomad job run -var="frontend_port=9090" deploy/nomad/01-nomad-native-discovery.nomad.hcl
+```
+
 For (c)/(d), apply the Consul config entries first (same ones for both — no need to
 re-apply if you already ran one):
 
