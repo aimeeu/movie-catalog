@@ -1,0 +1,46 @@
+services:
+  database:
+    build: ./database
+    environment:
+      POSTGRES_USER: movie_catalog
+      POSTGRES_PASSWORD: movie_catalog
+      POSTGRES_DB: movie_catalog
+    volumes:
+      - catalog-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U movie_catalog -d movie_catalog"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  backend:
+    build: ./backend
+    environment:
+      SECRET_KEY: dev-backend-secret
+      DATABASE_URL: postgresql+psycopg://movie_catalog:movie_catalog@database:5432/movie_catalog
+      APP_CONFIG: movie_catalog_backend.config.ProductionConfig
+    depends_on:
+      database:
+        condition: service_healthy
+    ports:
+      - "5001:5000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:5000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  frontend:
+    build: ./frontend
+    environment:
+      SECRET_KEY: dev-frontend-secret
+      BACKEND_API_URL: http://backend:5000
+      APP_CONFIG: movie_catalog_frontend.config.ProductionConfig
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:5000"
+
+volumes:
+  catalog-db-data:

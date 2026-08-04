@@ -1,0 +1,68 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="row justify-content-center">
+    <div class="col-md-8 col-lg-6">
+        <div class="card shadow-sm">
+            <div class="card-body">
+                <h2 class="h4 mb-4">{{ form_title }}</h2>
+
+                <form id="form_add_edit_movie" action="" method="post">
+                    <div class="mb-3">
+                        <label class="form-label" for="txt_fld_title">Title</label>
+                        <input class="form-control" type="text" id="txt_fld_title"
+                               maxlength="250" value="{{ movie.title }}" required
+                               name="title">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="dd_category">Category</label>
+                        <select class="form-select" id="dd_category" name="dd_category" required>
+                            {% for cat in categories %}
+                            <option value="{{ cat.category_idnt }}"
+                                    {% if movie.category and cat.category_idnt == movie.category.category_idnt %}selected{% endif %}>
+                                {{ cat.name }}
+                            </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="txt_area_desc">Description</label>
+                        <textarea class="form-control" id="txt_area_desc" required
+                                  maxlength="1000" rows="4" name="desc">{{ movie.description }}</textarea>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="input_poster_url">Poster URL</label>
+                        <input class="form-control" type="url" id="input_poster_url"
+                               name="poster_img_url" required
+                               value="{{ movie.poster_img_url }}" maxlength="500">
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label" for="input_trailer_url">Trailer URL</label>
+                        <input class="form-control" type="url" id="input_trailer_url"
+                               name="trailer_url" required
+                               value="{{ movie.trailer_url }}" maxlength="500">
+                    </div>
+
+                    {% if display_audit == "true" %}
+                    <div class="mb-3">
+                        <label class="form-label" for="fld_modified_by">Modified By</label>
+                        <input class="form-control-plaintext" type="text"
+                               value="{{ movie.created_by_username }}" readonly
+                               id="fld_modified_by">
+                    </div>
+                    {% endif %}
+
+                    <div class="d-flex gap-2">
+                        <button type="submit" class="btn btn-primary" id="submit">Submit</button>
+                        <a class="btn btn-outline-secondary" href="{{ url_for('catalog.index') }}">Cancel</a>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

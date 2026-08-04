@@ -1,0 +1,38 @@
+{% extends "layout.html" %}
+{% block content %}
+
+<div class="row">
+    <div class="col-md-4 col-lg-3 mb-4">
+        <img src="{{ movie.poster_img_url }}" class="img-fluid rounded shadow-sm"
+             alt="{{ movie.title }} poster">
+    </div>
+    <div class="col-md-8 col-lg-9">
+        <h2>{{ movie.title }}</h2>
+
+        <ul class="list-group list-group-flush mb-3">
+            <li class="list-group-item px-0">
+                <strong>Category:</strong> {{ movie.category.name }}
+            </li>
+            <li class="list-group-item px-0">
+                <strong>Description:</strong> {{ movie.description }}
+            </li>
+            <li class="list-group-item px-0">
+                <strong>Record Created By:</strong> {{ movie.created_by_username }}
+            </li>
+        </ul>
+
+        <div class="d-flex gap-2">
+            <a class="btn btn-primary" href="{{ movie.trailer_url }}" target="_blank">Trailer</a>
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('catalog.view_movie_json', movie_id=movie.movie_idnt) }}"
+               target="_blank">JSON</a>
+            {% if session.get('auth_token') %}
+            <a class="btn btn-outline-secondary"
+               href="{{ url_for('catalog.edit_movie', movie_id=movie.movie_idnt) }}">Edit</a>
+            <a class="btn btn-outline-danger"
+               href="{{ url_for('catalog.delete_movie', movie_id=movie.movie_idnt) }}">Delete</a>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
